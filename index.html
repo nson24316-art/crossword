@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ô Chữ Builder</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;600;800&family=Be+Vietnam+Pro:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0f0e17;
+    --surface: #1a1829;
+    --surface2: #242236;
+    --accent: #ff6b35;
+    --accent2: #ffd166;
+    --green: #06d6a0;
+    --text: #fffffe;
+    --muted: #a7a9be;
+    --border: #2e2b4a;
+    --cell-size: 52px;
+    --cell-gap: 4px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Be Vietnam Pro', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  /* TABS */
+  .tab-bar { display: flex; background: var(--surface); border-bottom: 2px solid var(--border); position: sticky; top: 0; z-index: 100; }
+  .tab-btn { flex: 1; padding: 16px; border: none; background: transparent; color: var(--muted); font-family: 'Baloo 2', cursive; font-size: 1rem; font-weight: 600; cursor: pointer; transition: all .2s; position: relative; }
+  .tab-btn.active { color: var(--accent); }
+  .tab-btn.active::after { content: ''; position: absolute; bottom: -2px; left: 0; right: 0; height: 2px; background: var(--accent); }
+  .tab-btn:hover:not(.active) { color: var(--text); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* EDITOR */
+  .editor-layout { display: grid; grid-template-columns: 320px 1fr; min-height: calc(100vh - 54px); }
+  .sidebar { background: var(--surface); border-right: 1px solid var(--border); padding: 20px; overflow-y: auto; max-height: calc(100vh - 54px); }
+  .sidebar h2 { font-family: 'Baloo 2', cursive; font-size: 1.1rem; color: var(--accent); margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+  .section { margin-bottom: 24px; }
+  .field-group { margin-bottom: 14px; }
+  label { display: block; font-size: .8rem; color: var(--muted); margin-bottom: 5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  input[type=text], input[type=number], textarea, select { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); padding: 9px 12px; font-family: 'Be Vietnam Pro', sans-serif; font-size: .9rem; outline: none; transition: border-color .2s; }
+  input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 56px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border-radius: 8px; border: none; cursor: pointer; font-family: 'Baloo 2', cursive; font-weight: 600; font-size: .9rem; transition: all .15s; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #ff854d; transform: translateY(-1px); }
+  .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-danger { background: #e63946; color: #fff; }
+  .btn-danger:hover { background: #ff4f5e; }
+  .btn-sm { padding: 6px 12px; font-size: .8rem; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+  /* ROW LIST */
+  .row-list { display: flex; flex-direction: column; gap: 8px; }
+  .row-item { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; transition: border-color .2s; }
+  .row-item:hover { border-color: var(--accent); }
+  .row-item-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .row-number { font-family: 'Baloo 2', cursive; font-size: .85rem; color: var(--accent2); font-weight: 800; }
+  .row-item input[type=text] { margin-bottom: 6px; }
+  .drag-handle { cursor: grab; color: var(--muted); margin-right: 6px; font-size: 1rem; }
+  .row-item.dragging { opacity: .4; }
+  .row-item.drag-over { border-color: var(--green); }
+
+  /* CANVAS */
+  .canvas-area { padding: 24px; overflow: auto; }
+  .canvas-toolbar { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; align-items: center; }
+
+  /* CELLS */
+  .cw-cell { width: var(--cell-size); height: var(--cell-size); display: flex; align-items: center; justify-content: center; font-family: 'Baloo 2', cursive; font-weight: 800; font-size: 1.1rem; border-radius: 6px; user-select: none; flex-shrink: 0; }
+  .cw-cell.char { background: var(--surface2); border: 2px solid var(--border); color: transparent; cursor: pointer; transition: all .25s; }
+  .cw-cell.char:hover { border-color: var(--accent); background: #1e1c35; }
+  .cw-cell.char.revealed { color: var(--text); border-color: var(--green); background: rgba(6,214,160,.08); animation: popIn .3s cubic-bezier(.34,1.56,.64,1); }
+  .cw-cell.char.keyword-col { border-color: var(--accent2); background: rgba(255,209,102,.07); }
+  .cw-cell.char.keyword-col.revealed { color: var(--accent2); border-color: var(--accent2); background: rgba(255,209,102,.15); }
+  .cw-cell.empty { background: transparent; border: none; }
+  @keyframes popIn { from { transform: scale(.7); opacity: .4; } to { transform: scale(1); opacity: 1; } }
+
+  .row-reveal-btn { width: var(--cell-size); height: var(--cell-size); border-radius: 6px; border: 2px dashed var(--border); background: transparent; color: var(--muted); font-size: 1.2rem; cursor: pointer; transition: all .2s; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .row-reveal-btn:hover { border-color: var(--green); color: var(--green); background: rgba(6,214,160,.08); }
+  .row-reveal-btn.revealed-all { border-color: var(--green); color: var(--green); background: rgba(6,214,160,.1); opacity: .5; cursor: default; pointer-events: none; }
+
+  .row-question-btn { width: var(--cell-size); height: var(--cell-size); border-radius: 6px; border: 2px dashed var(--accent2); background: transparent; color: var(--accent2); font-size: 1.2rem; cursor: pointer; transition: all .2s; display: flex; align-items: center; justify-content: center; flex-shrink: 0; opacity: .6; }
+  .row-question-btn:hover { opacity: 1; background: rgba(255,209,102,.1); }
+  .row-question-btn.active-q { opacity: 1; background: rgba(255,209,102,.15); border-style: solid; }
+
+  /* QUESTION BOX (editor) */
+  .question-box { margin-top: 28px; padding: 20px 28px; border-radius: 14px; border: 2px solid var(--border); background: var(--surface2); min-height: 80px; transition: all .3s; }
+  .question-box.active { border-color: var(--accent2); background: rgba(255,209,102,.07); }
+  .question-label { font-size: .75rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 8px; }
+  .question-text { font-family: 'Baloo 2', cursive; font-weight: 700; line-height: 1.4; animation: fadeSlide .25s ease; }
+  @keyframes fadeSlide { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* MISC */
+  .color-row { display: flex; gap: 8px; align-items: center; }
+  input[type=color] { width: 36px; height: 36px; border: none; border-radius: 6px; cursor: pointer; padding: 2px; background: var(--surface2); }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--surface); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+  input[type=range] { accent-color: var(--accent); width: 100%; }
+  #game-title-input { font-family: 'Baloo 2', cursive; font-size: 1.2rem; font-weight: 800; }
+  .divider { height: 1px; background: var(--border); margin: 16px 0; }
+  .info-text { font-size: .8rem; color: var(--muted); line-height: 1.5; }
+
+  .game-title-display { font-family: 'Baloo 2', cursive; font-size: 2rem; font-weight: 800; text-align: center; margin-bottom: 8px; background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .game-subtitle { text-align: center; color: var(--muted); font-size: .9rem; margin-bottom: 28px; }
+
+  /* PREVIEW */
+  #tab-preview { min-height: calc(100vh - 54px); }
+  .preview-wrap { width: 100%; min-height: calc(100vh - 54px); display: flex; flex-direction: column; align-items: center; padding: 40px 24px 60px; }
+
+  /* Preview question box */
+  .prev-q-outer { width: 100%; max-width: 800px; margin-top: 32px; }
+  .prev-q-box { padding: 22px 30px; border-radius: 16px; border: 2px solid transparent; background: transparent; transition: all .3s; min-height: 70px; }
+  .prev-q-box.show { border-color: var(--accent2); background: rgba(255,209,102,.07); }
+  .prev-q-label { font-size: .75rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 8px; display: none; }
+  .prev-q-text { font-family: 'Baloo 2', cursive; font-weight: 700; line-height: 1.4; display: none; animation: fadeSlide .25s ease; }
+
+  .prev-ctrl { display: flex; gap: 10px; margin-top: 24px; }
+  .prev-btn { padding: 10px 24px; border-radius: 8px; border: none; font-family: 'Baloo 2', cursive; font-weight: 600; font-size: 1rem; cursor: pointer; transition: all .15s; }
+  .prev-btn-show { background: var(--accent); color: #fff; }
+  .prev-btn-show:hover { background: #ff854d; }
+  .prev-btn-hide { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+  .prev-btn-hide:hover { border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body>
+
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="switchTab('editor')">✏️ Chỉnh sửa</button>
+  <button class="tab-btn" onclick="switchTab('preview')">🎮 Trình chiếu</button>
+</div>
+
+<!-- EDITOR -->
+<div id="tab-editor" class="tab-content active">
+  <div class="editor-layout">
+
+    <div class="sidebar">
+
+      <div class="section">
+        <h2>🎯 Tiêu đề trò chơi</h2>
+        <div class="field-group">
+          <label>Tên trò chơi</label>
+          <input type="text" id="game-title-input" value="NỘI LỰC" oninput="renderGrid()">
+        </div>
+        <div class="field-group">
+          <label>Mô tả / hướng dẫn</label>
+          <textarea id="game-desc-input" rows="2" oninput="renderGrid()">Giải các ô chữ hàng ngang để tìm ra từ khoá bí ẩn theo cột dọc!</textarea>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="section">
+        <h2>📐 Cài đặt chung</h2>
+        <div class="field-group">
+          <label>Cột từ khoá (số thứ tự, 1-based)</label>
+          <input type="number" id="keyword-col" value="5" min="1" oninput="renderGrid()">
+        </div>
+        <div class="field-group">
+          <label>Kích thước ô (px): <span id="cell-size-val">52</span></label>
+          <input type="range" id="cell-size-range" min="32" max="80" value="52" oninput="updateCellSize(this.value)">
+        </div>
+        <div class="field-group">
+          <label>Khoảng cách ô (px): <span id="cell-gap-val">4</span></label>
+          <input type="range" id="cell-gap-range" min="0" max="12" value="4" oninput="updateCellGap(this.value)">
+        </div>
+        <div class="field-group">
+          <label>Vị trí nút hiện hàng</label>
+          <select id="btn-pos" onchange="renderGrid()">
+            <option value="right">Sau chữ (bên phải)</option>
+            <option value="left">Trước chữ (bên trái)</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label>Cỡ chữ câu hỏi (px): <span id="q-size-val">22</span></label>
+          <input type="range" id="q-size-range" min="14" max="56" value="22" oninput="document.getElementById('q-size-val').textContent=this.value;">
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="section">
+        <h2>🎨 Màu sắc</h2>
+        <div class="field-group">
+          <label>Nền trang</label>
+          <div class="color-row">
+            <input type="color" id="color-bg" value="#0f0e17" oninput="applyColors()">
+            <span class="info-text">Màu nền chính</span>
+          </div>
+        </div>
+        <div class="field-group">
+          <label>Ô chữ (nền / viền)</label>
+          <div class="color-row">
+            <input type="color" id="color-cell" value="#242236" oninput="applyColors()">
+            <input type="color" id="color-cell-border" value="#2e2b4a" oninput="applyColors()">
+          </div>
+        </div>
+        <div class="field-group">
+          <label>Chữ khi hiện (chữ / viền)</label>
+          <div class="color-row">
+            <input type="color" id="color-revealed-text" value="#fffffe" oninput="applyColors()">
+            <input type="color" id="color-revealed-border" value="#06d6a0" oninput="applyColors()">
+          </div>
+        </div>
+        <div class="field-group">
+          <label>Cột từ khoá (chữ / viền)</label>
+          <div class="color-row">
+            <input type="color" id="color-kw-text" value="#ffd166" oninput="applyColors()">
+            <input type="color" id="color-kw-border" value="#ffd166" oninput="applyColors()">
+          </div>
+        </div>
+        <div class="field-group">
+          <label>Màu chữ câu hỏi</label>
+          <div class="color-row">
+            <input type="color" id="color-question" value="#ffd166" oninput="applyColors()">
+            <span class="info-text">Chữ trong hộp câu hỏi</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="section">
+        <h2>📋 Các hàng chữ</h2>
+        <div id="row-list" class="row-list"></div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="addRow()">+ Thêm hàng</button>
+          <button class="btn btn-secondary btn-sm" onclick="autoAlignKeyword()">⚡ Căn cột khoá</button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- CANVAS -->
+    <div class="canvas-area">
+      <div class="canvas-toolbar">
+        <span style="font-family:'Baloo 2',cursive;font-size:1.1rem;font-weight:800;color:var(--accent2)">Xem trước lưới</span>
+        <button class="btn btn-secondary btn-sm" onclick="revealAll()">👁 Hiện tất cả</button>
+        <button class="btn btn-secondary btn-sm" onclick="hideAll()">🙈 Ẩn tất cả</button>
+      </div>
+
+      <div id="grid-container"></div>
+
+      <div class="question-box" id="editor-q-box">
+        <div class="question-label" id="editor-q-label">Câu hỏi</div>
+        <div class="question-text" id="editor-q-text" style="color:var(--muted);font-size:.95rem;">Nhấn nút ▶ của một hàng để xem câu hỏi hiện ra như thế nào...</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- PREVIEW / PLAY -->
+<div id="tab-preview" class="tab-content">
+  <div id="preview-content"></div>
+</div>
+
+<script>
+// ===== DATA =====
+let rows = [
+  { text: 'KIÊNTRÌ',  question: 'Tỷ phú Jack Ma đã từng bị từ chối xin việc hàng chục lần, nhưng ông vẫn duy trì xây dựng hệ sinh thái thương mại điện tử suốt nhiều năm. Ông đã thể hiện phẩm chất ý chí nào?', offset: 1 },
+  { text: 'ĐỘCLẬP',   question: 'Khi tiếp nhận thông tin trên mạng xã hội, một người biết tự kiểm chứng thay vì hùa theo đám đông (hiệu ứng bầy đàn) là người có tính... ?', offset: 3 },
+  { text: 'MỤCĐÍCH',  question: 'Đây được xem là "phẩm chất trung tâm" của ý chí vì nó định hướng cho tất cả các phẩm chất khác. Sinh viên thường chia nó ra làm 3 loại: xa, trung hạn và gần. Đó là tính... ?', offset: 0 },
+  { text: 'NỖLỰC',    question: 'Theo quy luật để rèn luyện sự kiên trì, người ta không cần chạy nước rút, mà cần tích lũy những "nỗ lực" nhỏ nhưng đều đặn (như học 15 phút mỗi ngày). Điền từ còn thiếu vào chỗ trống.', offset: 2 },
+  { text: 'TỰCHỦ',    question: 'Việc thực hành chánh niệm (Mindfulness), dừng lại 3 giây để kìm nén sự nổi nóng, cho ý chí kịp can thiệp vào bản năng là cách để rèn luyện tính... ?', offset: 3 },
+  { text: 'DŨNGCẢM',  question: 'Dám giơ tay hỏi giảng viên vấn đề mình chưa hiểu (dù sợ bị đánh giá) hoặc dám tố cáo hành vi gian lận thi cử trong tổ chức là biểu hiện mang tính đạo đức của phẩm chất nào?', offset: 0 },
+];
+
+let revealedRows = new Set();
+let activeEditorRow = null;
+
+// ===== TABS =====
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', ['editor','preview'][i] === name));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  if (name === 'preview') renderPreview();
+}
+
+// ===== SETTINGS =====
+function updateCellSize(v) {
+  document.documentElement.style.setProperty('--cell-size', v + 'px');
+  document.getElementById('cell-size-val').textContent = v;
+  renderGrid();
+}
+function updateCellGap(v) {
+  document.documentElement.style.setProperty('--cell-gap', v + 'px');
+  document.getElementById('cell-gap-val').textContent = v;
+  renderGrid();
+}
+function applyColors() {
+  const r = id => document.getElementById(id).value;
+  document.documentElement.style.setProperty('--bg', r('color-bg'));
+  document.documentElement.style.setProperty('--surface2', r('color-cell'));
+  document.documentElement.style.setProperty('--border', r('color-cell-border'));
+  renderGrid();
+}
+function getColors() {
+  return {
+    revealedText: document.getElementById('color-revealed-text').value,
+    revealedBorder: document.getElementById('color-revealed-border').value,
+    kwText: document.getElementById('color-kw-text').value,
+    kwBorder: document.getElementById('color-kw-border').value,
+    question: document.getElementById('color-question').value,
+  };
+}
+function buildGridData() {
+  const kwCol = (parseInt(document.getElementById('keyword-col').value) || 1) - 1;
+  let maxCols = 0;
+  const processedRows = rows.map(row => {
+    const chars = row.text.split('').filter(c => c !== ' ');
+    const start = row.offset || 0;
+    maxCols = Math.max(maxCols, start + chars.length);
+    return { chars, start, question: row.question };
+  });
+  maxCols = Math.max(maxCols, kwCol + 1);
+  return { processedRows, kwCol, maxCols };
+}
+
+// ===== ROW MANAGEMENT =====
+function addRow() {
+  rows.push({ text: 'TỪ MỚI', question: 'Câu hỏi cho hàng này?', offset: 0 });
+  renderRowList(); renderGrid();
+}
+function removeRow(i) {
+  rows.splice(i, 1);
+  revealedRows = new Set([...revealedRows].filter(r => r < rows.length));
+  if (activeEditorRow === i) activeEditorRow = null;
+  renderRowList(); renderGrid();
+}
+function moveRow(from, to) {
+  if (to < 0 || to >= rows.length) return;
+  [rows[from], rows[to]] = [rows[to], rows[from]];
+  const nr = new Set();
+  revealedRows.forEach(r => { if (r===from) nr.add(to); else if (r===to) nr.add(from); else nr.add(r); });
+  revealedRows = nr;
+  renderRowList(); renderGrid();
+}
+function renderRowList() {
+  // Save current textarea values before re-render
+  rows.forEach((row, i) => {
+    const el = document.getElementById(`q-input-${i}`);
+    if (el) row.question = el.value;
+  });
+
+  const container = document.getElementById('row-list');
+  container.innerHTML = '';
+  rows.forEach((row, i) => {
+    const div = document.createElement('div');
+    div.className = 'row-item';
+    div.draggable = true;
+    div.innerHTML = `
+      <div class="row-item-header">
+        <span class="drag-handle">⠿</span>
+        <span class="row-number">Hàng ${i+1}</span>
+        <div style="display:flex;gap:4px;">
+          <button class="btn btn-secondary btn-sm" onclick="moveRow(${i},${i-1})">↑</button>
+          <button class="btn btn-secondary btn-sm" onclick="moveRow(${i},${i+1})">↓</button>
+          <button class="btn btn-danger btn-sm" onclick="removeRow(${i})">✕</button>
+        </div>
+      </div>
+      <label>Nội dung hàng chữ</label>
+      <input type="text" value="${row.text}" oninput="rows[${i}].text=this.value.toUpperCase();renderGrid()" placeholder="VD: TRƯỜNG">
+      <label>Câu hỏi (hiện khi bấm hàng)</label>
+      <textarea rows="2" id="q-input-${i}" oninput="rows[${i}].question=document.getElementById('q-input-${i}').value;" placeholder="Nhập câu hỏi...">${row.question}</textarea>
+      <label>Vị trí lùi đầu (offset cột)</label>
+      <input type="number" value="${row.offset}" min="0" oninput="rows[${i}].offset=parseInt(this.value)||0;renderGrid()" style="width:80px;">
+    `;
+    container.appendChild(div);
+    div.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', i); div.classList.add('dragging'); });
+    div.addEventListener('dragend', () => div.classList.remove('dragging'));
+    div.addEventListener('dragover', e => { e.preventDefault(); div.classList.add('drag-over'); });
+    div.addEventListener('dragleave', () => div.classList.remove('drag-over'));
+    div.addEventListener('drop', e => { e.preventDefault(); div.classList.remove('drag-over'); moveRow(parseInt(e.dataTransfer.getData('text/plain')), i); });
+  });
+}
+function autoAlignKeyword() {
+  const kwCol = (parseInt(document.getElementById('keyword-col').value) || 1) - 1;
+  rows.forEach(row => row.offset = kwCol);
+  renderRowList(); renderGrid();
+}
+
+// ===== EDITOR GRID =====
+function renderGrid() {
+  const container = document.getElementById('grid-container');
+  const { processedRows, kwCol } = buildGridData();
+  const btnPos = document.getElementById('btn-pos').value;
+  const cols = getColors();
+  const title = document.getElementById('game-title-input').value;
+  const desc = document.getElementById('game-desc-input').value;
+
+  let html = `<div class="game-title-display">${title}</div>`;
+  html += `<div class="game-subtitle">${desc}</div>`;
+  html += `<div style="display:flex;flex-direction:column;gap:var(--cell-gap);">`;
+
+  processedRows.forEach((row, ri) => {
+    const isRevealed = revealedRows.has(ri);
+    const isActiveQ = activeEditorRow === ri;
+    html += `<div style="display:flex;align-items:center;gap:var(--cell-gap);">`;
+    if (btnPos === 'left') {
+      html += isRevealed
+        ? `<div class="row-reveal-btn revealed-all">✓</div>`
+        : `<button class="row-reveal-btn" onclick="editorReveal(${ri})">▶</button>`;
+      html += `<button class="row-question-btn${isActiveQ?' active-q':''}" onclick="editorShowQ(${ri})" title="Hiện câu hỏi">❓</button>`;
+    }
+    for (let c = 0; c < row.start; c++) html += `<div class="cw-cell empty"></div>`;
+    row.chars.forEach((ch, ci) => {
+      const colIdx = row.start + ci;
+      const isKw = colIdx === kwCol;
+      let cls = 'cw-cell char' + (isKw ? ' keyword-col' : '') + (isRevealed ? ' revealed' : '');
+      let style = isRevealed
+        ? (isKw ? `color:${cols.kwText};border-color:${cols.kwBorder};background:rgba(255,209,102,.15);`
+                : `color:${cols.revealedText};border-color:${cols.revealedBorder};background:rgba(6,214,160,.08);`)
+        : '';
+      html += `<div class="${cls}" style="${style}" onclick="editorToggle(${ri})">${ch}</div>`;
+    });
+    if (btnPos === 'right') {
+      html += `<button class="row-question-btn${isActiveQ?' active-q':''}" onclick="editorShowQ(${ri})" title="Hiện câu hỏi">❓</button>`;
+      html += isRevealed
+        ? `<div class="row-reveal-btn revealed-all">✓</div>`
+        : `<button class="row-reveal-btn" onclick="editorReveal(${ri})">▶</button>`;
+    }
+    html += `</div>`;
+  });
+  html += `</div>`;
+  container.innerHTML = html;
+
+  // refresh question box
+  if (activeEditorRow !== null && rows[activeEditorRow]) showEditorQ(activeEditorRow);
+}
+
+function editorReveal(ri) {
+  revealedRows.add(ri);
+  renderGrid();
+}
+function editorShowQ(ri) {
+  activeEditorRow = ri;
+  renderGrid();
+  showEditorQ(ri);
+}
+function editorToggle(ri) {
+  if (revealedRows.has(ri)) revealedRows.delete(ri);
+  else revealedRows.add(ri);
+  renderGrid();
+}
+function showEditorQ(ri) {
+  const box = document.getElementById('editor-q-box');
+  const lbl = document.getElementById('editor-q-label');
+  const txt = document.getElementById('editor-q-text');
+  const qSize = document.getElementById('q-size-range').value;
+  const qColor = document.getElementById('color-question').value;
+  box.classList.add('active');
+  lbl.textContent = `Hàng ${ri + 1}`;
+  txt.style.color = qColor;
+  txt.style.fontSize = qSize + 'px';
+  txt.textContent = rows[ri]?.question || '(Chưa có câu hỏi)';
+  txt.style.animation = 'none'; txt.offsetHeight; txt.style.animation = '';
+}
+
+function revealAll() { rows.forEach((_, i) => revealedRows.add(i)); renderGrid(); }
+function hideAll() {
+  revealedRows.clear(); activeEditorRow = null;
+  const box = document.getElementById('editor-q-box');
+  box.classList.remove('active');
+  document.getElementById('editor-q-label').textContent = 'Câu hỏi';
+  const txt = document.getElementById('editor-q-text');
+  txt.style.color = 'var(--muted)'; txt.style.fontSize = '.95rem';
+  txt.textContent = 'Nhấn nút ▶ của một hàng để xem câu hỏi hiện ra như thế nào...';
+  renderGrid();
+}
+
+// ===== PREVIEW =====
+function renderPreview() {
+  const { processedRows, kwCol } = buildGridData();
+  const btnPos = document.getElementById('btn-pos').value;
+  const title = document.getElementById('game-title-input').value;
+  const desc = document.getElementById('game-desc-input').value;
+  const cols = getColors();
+  const cellSize = parseInt(document.getElementById('cell-size-range').value);
+  const cellGap = parseInt(document.getElementById('cell-gap-range').value);
+  const bgColor = document.getElementById('color-bg').value;
+  const cellColor = document.getElementById('color-cell').value;
+  const cellBorder = document.getElementById('color-cell-border').value;
+  const qSize = parseInt(document.getElementById('q-size-range').value);
+
+  let html = `<div class="preview-wrap" style="background:${bgColor};">`;
+  html += `<div class="game-title-display">${title}</div>`;
+  html += `<div class="game-subtitle">${desc}</div>`;
+  html += `<div id="prev-grid" style="display:flex;flex-direction:column;gap:${cellGap}px;">`;
+
+  processedRows.forEach((row, ri) => {
+    html += `<div style="display:flex;align-items:center;gap:${cellGap}px;">`;
+    if (btnPos === 'left') {
+      html += `<button id="prev-btn-${ri}" onclick="prevReveal(${ri})" style="width:${cellSize}px;height:${cellSize}px;border-radius:6px;border:2px dashed #2e2b4a;background:transparent;color:#a7a9be;font-size:1.2rem;cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center;flex-shrink:0;">▶</button>`;
+      html += `<button id="prev-qbtn-${ri}" onclick="prevShowQ(${ri})" style="width:${cellSize}px;height:${cellSize}px;border-radius:6px;border:2px dashed ${cols.kwBorder};background:transparent;color:${cols.kwBorder};font-size:1.2rem;cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center;flex-shrink:0;opacity:.6;">❓</button>`;
+    }
+    for (let c = 0; c < row.start; c++) {
+      html += `<div style="width:${cellSize}px;height:${cellSize}px;flex-shrink:0;"></div>`;
+    }
+    row.chars.forEach((ch, ci) => {
+      const colIdx = row.start + ci;
+      const isKw = colIdx === kwCol;
+      const brd = isKw ? cols.kwBorder : cellBorder;
+      const bg = isKw ? `rgba(255,209,102,.07)` : cellColor;
+      html += `<div id="prev-cell-${ri}-${ci}" data-kw="${isKw}" style="width:${cellSize}px;height:${cellSize}px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-family:'Baloo 2',cursive;font-weight:800;font-size:${Math.floor(cellSize*.38)+8}px;border-radius:6px;border:2px solid ${brd};background:${bg};color:transparent;transition:all .3s cubic-bezier(.34,1.56,.64,1);">${ch}</div>`;
+    });
+    if (btnPos === 'right') {
+      html += `<button id="prev-qbtn-${ri}" onclick="prevShowQ(${ri})" style="width:${cellSize}px;height:${cellSize}px;border-radius:6px;border:2px dashed ${cols.kwBorder};background:transparent;color:${cols.kwBorder};font-size:1.2rem;cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center;flex-shrink:0;opacity:.6;">❓</button>`;
+      html += `<button id="prev-btn-${ri}" onclick="prevReveal(${ri})" style="width:${cellSize}px;height:${cellSize}px;border-radius:6px;border:2px dashed #2e2b4a;background:transparent;color:#a7a9be;font-size:1.2rem;cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center;flex-shrink:0;">▶</button>`;
+    }
+    html += `</div>`;
+  });
+
+  html += `</div>`;
+  html += `
+    <div class="prev-q-outer">
+      <div class="prev-q-box" id="prev-q-box">
+        <div class="prev-q-label" id="prev-q-label"></div>
+        <div class="prev-q-text" id="prev-q-text" style="color:${cols.question};font-size:${qSize}px;"></div>
+      </div>
+    </div>
+    <div class="prev-ctrl">
+      <button class="prev-btn prev-btn-show" onclick="prevRevealAll()">Hiện tất cả</button>
+      <button class="prev-btn prev-btn-hide" onclick="prevHideAll()">Ẩn tất cả</button>
+    </div>
+  </div>`;
+
+  document.getElementById('preview-content').innerHTML = html;
+
+  window._pRows = processedRows;
+  window._pCols = cols;
+  window._pRevealed = new Set();
+  window._pCellColor = cellColor;
+  window._pCellBorder = cellBorder;
+  window._pQSize = qSize;
+}
+
+function prevReveal(ri) {
+  window._pRevealed.add(ri);
+  _updatePrevRow(ri, true);
+}
+function prevShowQ(ri) {
+  _showPrevQ(ri);
+  // highlight active question button
+  document.querySelectorAll('[id^="prev-qbtn-"]').forEach(b => b.style.opacity = '.6');
+  const qbtn = document.getElementById(`prev-qbtn-${ri}`);
+  if (qbtn) qbtn.style.opacity = '1';
+}
+function _updatePrevRow(ri, show) {
+  const row = window._pRows[ri];
+  const cols = window._pCols;
+  row.chars.forEach((_, ci) => {
+    const cell = document.getElementById(`prev-cell-${ri}-${ci}`);
+    if (!cell) return;
+    const isKw = cell.dataset.kw === 'true';
+    if (show) {
+      cell.style.color = isKw ? cols.kwText : cols.revealedText;
+      cell.style.borderColor = isKw ? cols.kwBorder : cols.revealedBorder;
+      cell.style.background = isKw ? `rgba(255,209,102,.15)` : `rgba(6,214,160,.08)`;
+      cell.style.transform = 'scale(1.06)';
+      setTimeout(() => { if(cell) cell.style.transform = 'scale(1)'; }, 220);
+    } else {
+      cell.style.color = 'transparent';
+      cell.style.borderColor = isKw ? cols.kwBorder : window._pCellBorder;
+      cell.style.background = isKw ? `rgba(255,209,102,.07)` : window._pCellColor;
+    }
+  });
+  const btn = document.getElementById(`prev-btn-${ri}`);
+  if (btn) {
+    btn.textContent = show ? '✓' : '▶';
+    btn.style.opacity = show ? '.4' : '1';
+    btn.disabled = show;
+    if (show) { btn.style.borderColor = cols.revealedBorder; btn.style.color = cols.revealedBorder; }
+    else { btn.style.borderColor = '#2e2b4a'; btn.style.color = '#a7a9be'; }
+  }
+}
+function _showPrevQ(ri) {
+  const box = document.getElementById('prev-q-box');
+  const lbl = document.getElementById('prev-q-label');
+  const txt = document.getElementById('prev-q-text');
+  box.classList.add('show');
+  lbl.style.display = 'block';
+  lbl.textContent = `Hàng ${ri + 1}`;
+  txt.style.display = 'block';
+  txt.style.fontSize = window._pQSize + 'px';
+  txt.style.animation = 'none'; txt.offsetHeight; txt.style.animation = 'fadeSlide .25s ease';
+  txt.textContent = window._pRows[ri]?.question || '';
+}
+function prevRevealAll() {
+  if (!window._pRows) return;
+  window._pRows.forEach((_, i) => { window._pRevealed.add(i); _updatePrevRow(i, true); });
+}
+function prevHideAll() {
+  if (!window._pRows) return;
+  window._pRevealed.clear();
+  window._pRows.forEach((_, i) => _updatePrevRow(i, false));
+  const box = document.getElementById('prev-q-box');
+  const lbl = document.getElementById('prev-q-label');
+  const txt = document.getElementById('prev-q-text');
+  if (box) box.classList.remove('show');
+  if (lbl) lbl.style.display = 'none';
+  if (txt) txt.style.display = 'none';
+}
+
+// ===== INIT =====
+renderRowList();
+renderGrid();
+</script>
+</body>
+</html>
